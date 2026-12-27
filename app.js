@@ -1,38 +1,24 @@
 (function () {
     'use strict';
 
-    const API_URL = 'http://localhost:5000/api';
-    const SERVER_BASE = 'http://localhost:3000';
+    const API_URL = 'http://localhost:3000/api';
     const CONSENT_KEY = 'oil_telemetry_consent';
 
     const $ = (s, r = document) => r.querySelector(s);
     const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 
-    // ===== PRELOADER + SAFETY =====
+    // ===== Preloader =====
     const preloader = $('#preloader');
-    let preloaderHidden = false;
-    let initDone = false;
-
+    let preloaderHidden = false, initDone = false;
     function hidePreloader() {
         if (preloaderHidden) return;
         preloaderHidden = true;
         if (preloader) {
             preloader.classList.add('hidden');
-            setTimeout(() => {
-                preloader.remove();
-                runInit();
-            }, 550);
-        } else {
-            runInit();
-        }
+            setTimeout(() => { preloader.remove(); runInit(); }, 550);
+        } else runInit();
     }
-
-    function runInit() {
-        if (initDone) return;
-        initDone = true;
-        initAfterLoad();
-    }
-
+    function runInit() { if (initDone) return; initDone = true; initAfterLoad(); }
     const preStart = performance.now();
     function tryHide() {
         const elapsed = performance.now() - preStart;
@@ -44,7 +30,7 @@
     setTimeout(hidePreloader, 1700);
     setTimeout(runInit, 2600);
 
-    // ===== TOAST =====
+    // ===== Toast =====
     function toast(msg, type = 'info') {
         const c = $('#toastContainer');
         if (!c) return;
@@ -53,51 +39,25 @@
         el.textContent = String(msg);
         c.appendChild(el);
         requestAnimationFrame(() => el.classList.add('show'));
-        setTimeout(() => {
-            el.classList.remove('show');
-            setTimeout(() => el.remove(), 350);
-        }, 3200);
+        setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 350); }, 3200);
     }
 
-    // ===== DEMO USERS =====
-    const DEMO_KEY = 'oil_demo_users_v3';
-    const getDemoUsers = () => { try { return JSON.parse(localStorage.getItem(DEMO_KEY) || '[]'); } catch { return []; } };
-    const saveDemoUsers = u => { try { localStorage.setItem(DEMO_KEY, JSON.stringify(u)); } catch {} };
-    (function seed() {
-        const users = getDemoUsers();
-        if (!users.some(u => u.email === 'demo@oil.ru')) {
-            users.push({ id: 1, name: 'ООО «Демо»', email: 'demo@oil.ru', password: 'demo12345' });
-            saveDemoUsers(users);
-        }
-    })();
-
-    // ===== VALIDATION =====
-    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    function validateCompanyName(name) {
-        const t = String(name || '').trim();
-        if (t.length < 2 || t.length > 100) return { ok: false, reason: 'Укажите название компании (2–100 символов)' };
-        if (!/^[A-Za-zА-Яа-яЁё0-9\s\-.,«»"()&]+$/.test(t)) return { ok: false, reason: 'Недопустимые символы в названии' };
-        if (!/[A-Za-zА-Яа-яЁё]/.test(t)) return { ok: false, reason: 'Название должно содержать буквы' };
-        if (!/[A-Za-zА-Яа-яЁё]{2,}/.test(t)) return { ok: false, reason: 'Слишком короткое название' };
-        if (/^[\d\s\-.,]+$/.test(t)) return { ok: false, reason: 'Название не может состоять только из цифр' };
-        const hasLegal = /(^|\s)(ООО|ОАО|ЗАО|ПАО|ИП|АО|НКО|ФГУП|МУП|ГУП|АНО|ТОО)(\s|$|\.|,)/i.test(t);
-        const hasQuotes = /[«»"]/.test(t);
-        const hasSpace = /\s/.test(t);
-        if (!hasLegal && !hasQuotes && !hasSpace) {
-            if (/\d/.test(t)) return { ok: false, reason: 'Похоже на ник. Укажите полное название: ООО «Ромашка»' };
-            if (t === t.toLowerCase()) return { ok: false, reason: 'Название должно начинаться с заглавной буквы' };
-            if (t.length < 5) return { ok: false, reason: 'Слишком короткое название компании' };
-        }
-        return { ok: true };
-    }
-    const validatePassword = p => typeof p === 'string' && p.length >= 8 && p.length <= 128 && /[A-Za-z]/.test(p) && /\d/.test(p);
-
-    // ===== AUTH =====
+    // ===== Auth state =====
     let authToken = sessionStorage.getItem('auth_token');
     let authUser = (() => { try { return JSON.parse(sessionStorage.getItem('auth_user') || 'null'); } catch { return null; } })();
     const modal = $('#authModal'), authBtn = $('#authBtn');
 
     function isAdmin() { return authUser && authUser.role === 'admin'; }
+
+    function getAdminDeviceId() {
+        let id = localStorage.getItem('admin_device_id');
+        if (!id) {
+            id = (crypto.randomBytes ? crypto.randomBytes(24).toString('hex') : '') ||
+                 Math.random().toString(36).slice(2) + Date.now().toString(36);
+            localStorage.setItem('admin_device_id', id);
+        }
+        return id;
+    }
 
     function updateAuthBtn() {
         if (isAdmin()) {
@@ -122,11 +82,12 @@
         const sec = $('#monitor');
         if (navMon) navMon.hidden = !admin;
         if (sec) sec.hidden = !admin;
-        if (admin && !visitorsLoaded) {
-            visitorsLoaded = true;
-            loadVisitors();
+        if (admin && !adminLoaded) {
+            adminLoaded = true;
+            loadUsers();
+            loadVisits();
         }
-        if (!admin) visitorsLoaded = false;
+        if (!admin) adminLoaded = false;
     }
 
     function openModal() {
@@ -140,15 +101,20 @@
         document.body.style.overflow = '';
     }
 
-    authBtn.addEventListener('click', () => {
+    authBtn.addEventListener('click', async () => {
         if (authToken) {
+            if (isAdmin()) {
+                try {
+                    await fetch(`${API_URL}/admin/logout`, { method: 'POST', credentials: 'include' });
+                } catch {}
+            }
             authToken = null; authUser = null;
             sessionStorage.removeItem('auth_token');
             sessionStorage.removeItem('auth_user');
             updateAuthBtn();
             toast('Вы вышли', 'info');
-            if (visitorsTimer) { clearInterval(visitorsTimer); visitorsTimer = null; }
-            const autoEl = $('#visitorsAuto'); if (autoEl) autoEl.checked = false;
+            if (adminTimer) { clearInterval(adminTimer); adminTimer = null; }
+            const autoEl = $('#usersAuto'); if (autoEl) autoEl.checked = false;
         } else openModal();
     });
     $('#modalClose').addEventListener('click', closeModal);
@@ -161,6 +127,7 @@
         $('#' + btn.dataset.tab + 'Form').classList.add('active');
     }));
 
+    // ===== Password strength =====
     const regPass = $('#regPassword');
     regPass.addEventListener('input', () => {
         const p = regPass.value; let s = 0;
@@ -175,7 +142,7 @@
         el.style.color = color;
     });
 
-    // ===== CONSENT MODAL =====
+    // ===== Consent =====
     const consentModal = $('#consentModal');
     function openConsent() {
         consentModal.classList.add('active');
@@ -187,13 +154,10 @@
         consentModal.setAttribute('aria-hidden', 'true');
         if (!modal.classList.contains('active')) document.body.style.overflow = '';
     }
-
-    function hasConsent() {
-        return localStorage.getItem(CONSENT_KEY) === 'granted';
-    }
+    function hasConsent() { return localStorage.getItem(CONSENT_KEY) === 'granted'; }
 
     async function collectBrowserTelemetry() {
-        const data = {
+        return {
             userAgent: navigator.userAgent,
             platform: navigator.platform || 'неизвестно',
             language: navigator.language || 'неизвестно',
@@ -202,21 +166,16 @@
             memory: navigator.deviceMemory ? navigator.deviceMemory + ' GB' : 'неизвестно',
             timestamp: new Date().toISOString()
         };
-        if (navigator.getBattery) {
-            try {
-                const battery = await navigator.getBattery();
-                data.battery = Math.round(battery.level * 100) + '% (зарядка: ' + (battery.charging ? 'да' : 'нет') + ')';
-            } catch { data.battery = 'недоступно'; }
-        }
-        return data;
     }
 
     async function sendTelemetry() {
         try {
             const deviceData = await collectBrowserTelemetry();
-            await fetch(`${SERVER_BASE}/api/analyze`, {
+            const headers = { 'Content-Type': 'application/json' };
+            if (authToken && !isAdmin()) headers['Authorization'] = 'Bearer ' + authToken;
+            await fetch(`${API_URL}/analyze`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers,
                 body: JSON.stringify(deviceData)
             });
         } catch (e) { /* тихо */ }
@@ -228,7 +187,6 @@
         await sendTelemetry();
         toast('Согласие получено. Телеметрия отправлена.', 'success');
     });
-
     $('#consentDecline').addEventListener('click', () => {
         localStorage.setItem(CONSENT_KEY, 'declined');
         closeConsent();
@@ -241,7 +199,7 @@
         openConsent();
     }
 
-    // ===== REGISTER =====
+    // ===== Register =====
     $('#registerForm').addEventListener('submit', async e => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -257,45 +215,30 @@
             openConsent();
             return;
         }
-
-        const nc = validateCompanyName(name);
-        if (!nc.ok) { err(nc.reason); $('#regName').classList.add('invalid'); return; }
-        $('#regName').classList.remove('invalid');
-        if (!EMAIL_RE.test(email)) return err('Некорректный email');
-        if (!validatePassword(password)) return err('Пароль: минимум 8 символов, буквы и цифры');
-        if (!fd.get('consent')) return err('Нужно согласие на обработку данных');
+        if (!fd.get('consent')) return err('Нужно согласие с политикой конфиденциальности');
 
         const btn = $('#registerSubmit'); btn.disabled = true;
         try {
-            let ok = false, serverErr = '';
-            try {
-                const res = await fetch(`${API_URL}/register`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, email, password })
-                });
-                if (res.ok) ok = true;
-                else { const r = await res.json().catch(() => ({})); serverErr = r.error || ''; }
-            } catch {}
-
-            if (!ok) {
-                if (serverErr && /зарегистр|существ/i.test(serverErr)) return err(serverErr);
-                const users = getDemoUsers();
-                if (users.some(u => u.email === email)) return err('Компания с таким email уже зарегистрирована');
-                users.push({ id: Date.now(), name, email, password });
-                saveDemoUsers(users);
-                ok = true;
+            const res = await fetch(`${API_URL}/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, email, password })
+            });
+            const r = await res.json().catch(() => ({}));
+            if (res.ok) {
+                msg.textContent = 'Аккаунт создан. Теперь войдите.';
+                msg.className = 'form-message success';
+                toast('Регистрация успешна', 'success');
+                e.target.reset();
+                setTimeout(() => document.querySelector('[data-tab="login"]').click(), 800);
+            } else {
+                err(r.error || 'Ошибка регистрации');
             }
-
-            msg.textContent = 'Аккаунт создан. Теперь войдите.';
-            msg.className = 'form-message success';
-            toast('Регистрация успешна', 'success');
-            e.target.reset();
-            setTimeout(() => document.querySelector('[data-tab="login"]').click(), 800);
-        } finally { btn.disabled = false; }
+        } catch { err('Сервер недоступен. Попробуйте позже.'); }
+        finally { btn.disabled = false; }
     });
 
-    // ===== LOGIN =====
+    // ===== Login =====
     $('#loginForm').addEventListener('submit', async e => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -308,28 +251,27 @@
 
         const btn = $('#loginSubmit'); btn.disabled = true;
         try {
-            if (!EMAIL_RE.test(login.toLowerCase())) {
-                try {
-                    const res = await fetch(`${SERVER_BASE}/api/login`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ login, password })
-                    });
-                    const r = await res.json().catch(() => ({}));
-                    if (res.ok && r.token) {
-                        authToken = r.token;
-                        authUser = { role: 'admin', login, token: r.token };
-                        sessionStorage.setItem('auth_token', authToken);
-                        sessionStorage.setItem('auth_user', JSON.stringify(authUser));
-                        updateAuthBtn();
-                        e.target.reset(); closeModal();
-                        toast('Добро пожаловать, администратор', 'success');
-                        return;
-                    }
-                    return err(r.error || 'Неверный логин или пароль');
-                } catch {
-                    return err('Сервер мониторинга недоступен (' + SERVER_BASE + ')');
+            // Админ: логин не email
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(login.toLowerCase())) {
+                const deviceId = getAdminDeviceId();
+                const res = await fetch(`${API_URL}/admin/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ login, password, device_id: deviceId })
+                });
+                const r = await res.json().catch(() => ({}));
+                if (res.ok && r.admin) {
+                    authUser = { role: 'admin', login: r.admin.login };
+                    authToken = 'cookie';
+                    sessionStorage.setItem('auth_token', 'cookie');
+                    sessionStorage.setItem('auth_user', JSON.stringify(authUser));
+                    updateAuthBtn();
+                    e.target.reset(); closeModal();
+                    toast('Добро пожаловать, администратор', 'success');
+                    return;
                 }
+                return err(r.error || 'Неверный логин или пароль');
             }
 
             if (!hasConsent()) {
@@ -339,36 +281,406 @@
             }
 
             const email = login.toLowerCase();
-            let token = null, user = null;
-            try {
-                const res = await fetch(`${API_URL}/login`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password })
-                });
-                const r = await res.json().catch(() => ({}));
-                if (res.ok && r.token) { token = r.token; user = r.user || { email, name: email }; }
-                else if (res.status === 400 || res.status === 401) { err(r.error || 'Неверный email или пароль'); return; }
-            } catch {}
-
-            if (!token) {
-                const u = getDemoUsers().find(x => x.email === email && x.password === password);
-                if (!u) return err('Неверный email или пароль');
-                token = 'demo_' + u.id + '_' + Date.now();
-                user = { id: u.id, name: u.name, email: u.email };
+            const res = await fetch(`${API_URL}/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password })
+            });
+            const r = await res.json().catch(() => ({}));
+            if (res.ok && r.token) {
+                authToken = r.token; authUser = r.user;
+                sessionStorage.setItem('auth_token', authToken);
+                sessionStorage.setItem('auth_user', JSON.stringify(authUser));
+                updateAuthBtn();
+                e.target.reset(); closeModal();
+                toast('Добро пожаловать, ' + (authUser.name || authUser.email), 'success');
+                initChat();
+                sendTelemetry();
+            } else {
+                err(r.error || 'Неверный email или пароль');
             }
-
-            authToken = token; authUser = user;
-            sessionStorage.setItem('auth_token', token);
-            sessionStorage.setItem('auth_user', JSON.stringify(user));
-            updateAuthBtn();
-            e.target.reset(); closeModal();
-            toast('Добро пожаловать, ' + (user.name || user.email), 'success');
-            initChat();
-        } finally { btn.disabled = false; }
+        } catch { err('Сервер недоступен. Попробуйте позже.'); }
+        finally { btn.disabled = false; }
     });
 
-    // ===== ANNOUNCEMENT =====
+    // ===== Chat (скриптованный помощник) =====
+    const chatW = $('#chatWidget'), chatP = $('#chatPanel'), chatM = $('#chatMessages'), chatF = $('#chatForm'), chatI = $('#chatInput');
+    const SCRIPTED = [
+        { keys: ['цена', 'стоим', 'сколько'], a: 'Стоимость зависит от объёма и типа масла. Оставьте заявку — перезвоним в течение 15 минут.' },
+        { keys: ['вывоз', 'забрать', 'забор', 'приехать'], a: 'Вывоз осуществляется нашим транспортом. Минимальный объём — от 100 литров. Выезд в день обращения.' },
+        { keys: ['лиценз', 'разреш'], a: 'Мы работаем по лицензиям I–IV классов опасности. Все разрешения указаны в разделе «Лицензии».' },
+        { keys: ['оплат', 'деньг', 'деньги'], a: 'Оплата по безналичному расчёту или наличными при приёме. Все документы предоставляем.' },
+        { keys: ['контакт', 'телефон', 'почта', 'email', 'адрес'], a: 'Телефон: +7 (495) 123-45-67, email: info@ooo-oil.example. Работаем пн–пт 9:00–18:00.' },
+        { keys: ['привет', 'здравств', 'hello'], a: 'Здравствуйте! Чем могу помочь? Спросите о цене, вывозе, лицензиях, оплате или контактах.' },
+        { keys: ['спасибо', 'благодар'], a: 'Всегда рады помочь! Если остались вопросы — звоните.' }
+    ];
+
+    function appendChatMsg(text, isUser) {
+        const d = document.createElement('div');
+        d.className = 'chat-msg ' + (isUser ? 'chat-msg-user' : 'chat-msg-admin');
+        d.textContent = text;
+        chatM.appendChild(d);
+        chatM.scrollTop = chatM.scrollHeight;
+    }
+
+    function renderChat() {
+        chatM.innerHTML = '';
+        appendChatMsg('Здравствуйте! Я помощник ООО «Омега Оил Сервис». Спросите о цене, вывозе, лицензиях, оплате или контактах.', false);
+    }
+
+    function initChat() { if (!authToken || isAdmin()) return; chatW.hidden = false; renderChat(); }
+    function updateChatVisibility() {
+        if (isAdmin()) { chatW.hidden = true; chatP.hidden = true; return; }
+        chatW.hidden = !authToken;
+        if (!authToken) chatP.hidden = true; else initChat();
+    }
+
+    $('#chatToggle').addEventListener('click', () => {
+        chatP.hidden = false;
+        renderChat();
+        setTimeout(() => chatI.focus(), 80);
+    });
+    $('#chatClose').addEventListener('click', () => { chatP.hidden = true; });
+    chatF.addEventListener('submit', e => {
+        e.preventDefault();
+        const text = chatI.value.trim(); if (!text) return;
+        appendChatMsg(text, true);
+        chatI.value = '';
+        const lower = text.toLowerCase();
+        const found = SCRIPTED.find(s => s.keys.some(k => lower.includes(k)));
+        setTimeout(() => {
+            appendChatMsg(
+                found ? found.a : 'Уточните вопрос: цена, вывоз, лицензия, оплата, контакты. Или позвоните нам: +7 (495) 123-45-67.',
+                false
+            );
+        }, 500);
+    });
+
+    // ===== Admin panel =====
+    let adminLoaded = false;
+    let adminTimer = null;
+
+    // Табы внутри админки
+    $$('.admin-tab').forEach(btn => btn.addEventListener('click', () => {
+        $$('.admin-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.adminTab;
+        $('#panelUsers').hidden = tab !== 'users';
+        $('#panelVisits').hidden = tab !== 'visits';
+    }));
+
+    // --- Пользователи ---
+    async function loadUsers(silent = false) {
+        if (!isAdmin()) return;
+        const status = $('#usersStatus');
+        const list = $('#usersList');
+        if (!silent) { status.textContent = 'Загрузка…'; status.className = 'monitor-status'; }
+        try {
+            const res = await fetch(`${API_URL}/admin/users`, {
+                credentials: 'include',
+                headers: { 'X-Device-Id': getAdminDeviceId() }
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            renderUsers(data.users || []);
+            status.textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + ' • пользователей: ' + (data.users || []).length;
+            status.className = 'monitor-status monitor-status-ok';
+            updateStats(data.users || [], null);
+        } catch (err) {
+            status.textContent = 'Ошибка: ' + err.message;
+            status.className = 'monitor-status monitor-status-err';
+            if (!silent && !list.children.length) {
+                list.innerHTML = '<div class="monitor-error"><div class="monitor-error-title">Не удалось загрузить пользователей</div><div class="monitor-error-text">' + String(err.message) + '</div></div>';
+            }
+        }
+    }
+
+    function renderUsers(users) {
+        const list = $('#usersList');
+        list.innerHTML = '';
+        if (!users.length) {
+            const e = document.createElement('div');
+            e.className = 'monitor-empty';
+            e.textContent = 'Пользователей пока нет';
+            list.appendChild(e);
+            return;
+        }
+        users.forEach(u => {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'user-row';
+            row.dataset.userId = u.id;
+
+            const name = document.createElement('div');
+            name.className = 'user-row-name';
+            name.textContent = u.company_name;
+
+            const email = document.createElement('div');
+            email.className = 'user-row-email';
+            email.textContent = u.email;
+
+            const meta = document.createElement('div');
+            meta.className = 'user-row-meta';
+            const created = u.created_at ? new Date(u.created_at).toLocaleDateString('ru-RU') : '—';
+            meta.textContent = 'Рег.: ' + created + ' • Визитов: ' + (u.visits_count || 0);
+
+            const badge = document.createElement('span');
+            badge.className = 'user-row-badge' + (u.is_blocked ? ' is-blocked' : '');
+            badge.textContent = u.is_blocked ? 'Заблокирован' : 'Активен';
+
+            const left = document.createElement('div');
+            left.className = 'user-row-left';
+            left.append(name, email, meta);
+
+            row.append(left, badge);
+            row.addEventListener('click', () => openUserDetails(u.id));
+            list.appendChild(row);
+        });
+    }
+
+    // --- Детали пользователя ---
+    async function openUserDetails(userId) {
+        const modalEl = $('#userDetailsModal');
+        const body = $('#userDetailsBody');
+        body.innerHTML = '<div class="monitor-loading">Загрузка…</div>';
+        modalEl.classList.add('active');
+        modalEl.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+
+        try {
+            const res = await fetch(`${API_URL}/admin/users/${userId}`, {
+                credentials: 'include',
+                headers: { 'X-Device-Id': getAdminDeviceId() }
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            renderUserDetails(data.user, data.visits || []);
+        } catch (err) {
+            body.innerHTML = '<div class="monitor-error"><div class="monitor-error-title">Не удалось загрузить</div><div class="monitor-error-text">' + String(err.message) + '</div></div>';
+        }
+    }
+
+    function renderUserDetails(user, visits) {
+        const body = $('#userDetailsBody');
+        body.innerHTML = '';
+
+        const h = document.createElement('h2');
+        h.className = 'user-details-title';
+        h.textContent = user.company_name;
+        body.appendChild(h);
+
+        const sub = document.createElement('div');
+        sub.className = 'user-details-sub';
+        sub.textContent = user.email;
+        body.appendChild(sub);
+
+        const info = document.createElement('dl');
+        info.className = 'fleet-specs';
+        [
+            ['ID', user.id],
+            ['Зарегистрирован', user.created_at ? new Date(user.created_at).toLocaleString('ru-RU') : '—'],
+            ['Последний вход', user.last_login_at ? new Date(user.last_login_at).toLocaleString('ru-RU') : '—'],
+            ['Статус', user.is_blocked ? 'Заблокирован' : 'Активен'],
+            ['Визитов', visits.length]
+        ].forEach(([k, v]) => {
+            const div = document.createElement('div');
+            const dt = document.createElement('dt'); dt.textContent = k;
+            const dd = document.createElement('dd'); dd.textContent = String(v);
+            div.append(dt, dd); info.appendChild(div);
+        });
+        body.appendChild(info);
+
+        const actions = document.createElement('div');
+        actions.className = 'user-actions';
+        if (user.is_blocked) {
+            const btn = document.createElement('button');
+            btn.className = 'submit-btn';
+            btn.textContent = 'Разблокировать';
+            btn.addEventListener('click', () => userAction(user.id, 'unblock'));
+            actions.appendChild(btn);
+        } else {
+            const btn = document.createElement('button');
+            btn.className = 'btn-consent-decline';
+            btn.textContent = 'Заблокировать';
+            btn.addEventListener('click', () => userAction(user.id, 'block'));
+            actions.appendChild(btn);
+        }
+        const del = document.createElement('button');
+        del.className = 'btn-danger';
+        del.textContent = 'Удалить пользователя';
+        del.addEventListener('click', () => {
+            if (confirm('Удалить пользователя «' + user.company_name + '»? Это действие необратимо.')) {
+                userAction(user.id, 'delete');
+            }
+        });
+        actions.appendChild(del);
+        body.appendChild(actions);
+
+        if (visits.length) {
+            const visitsTitle = document.createElement('h3');
+            visitsTitle.className = 'user-details-subtitle';
+            visitsTitle.textContent = 'Последние визиты';
+            body.appendChild(visitsTitle);
+
+            const vlist = document.createElement('div');
+            vlist.className = 'visits-mini';
+            visits.forEach(v => {
+                const item = document.createElement('div');
+                item.className = 'visit-mini';
+                const t = document.createElement('div');
+                t.className = 'visit-mini-time';
+                t.textContent = v.created_at ? new Date(v.created_at).toLocaleString('ru-RU') : '—';
+                const i = document.createElement('div');
+                i.className = 'visit-mini-info';
+                i.textContent = 'IP: ' + (v.ip || '—') + ' • ' + (v.geo_country || '—') + ', ' + (v.geo_city || '—') +
+                                (v.is_bot ? ' • Бот' : '');
+                item.append(t, i);
+                vlist.appendChild(item);
+            });
+            body.appendChild(vlist);
+        }
+    }
+
+    async function userAction(userId, action) {
+        try {
+            let res;
+            if (action === 'block') {
+                res = await fetch(`${API_URL}/admin/users/${userId}/block`, { method: 'POST', credentials: 'include', headers: { 'X-Device-Id': getAdminDeviceId() } });
+            } else if (action === 'unblock') {
+                res = await fetch(`${API_URL}/admin/users/${userId}/unblock`, { method: 'POST', credentials: 'include', headers: { 'X-Device-Id': getAdminDeviceId() } });
+            } else if (action === 'delete') {
+                res = await fetch(`${API_URL}/admin/users/${userId}`, { method: 'DELETE', credentials: 'include', headers: { 'X-Device-Id': getAdminDeviceId() } });
+            }
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            toast(
+                action === 'block' ? 'Пользователь заблокирован' :
+                action === 'unblock' ? 'Пользователь разблокирован' :
+                'Пользователь удалён',
+                'success'
+            );
+            $('#userDetailsModal').classList.remove('active');
+            $('#userDetailsModal').setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+            loadUsers();
+            loadVisits();
+        } catch (err) {
+            toast('Ошибка: ' + err.message, 'error');
+        }
+    }
+
+    $('#userDetailsClose').addEventListener('click', () => {
+        $('#userDetailsModal').classList.remove('active');
+        $('#userDetailsModal').setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+    });
+    $('#userDetailsModal').addEventListener('click', e => {
+        if (e.target === $('#userDetailsModal')) {
+            $('#userDetailsModal').classList.remove('active');
+            $('#userDetailsModal').setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+        }
+    });
+
+    // --- Логи посещений ---
+    async function loadVisits(silent = false) {
+        if (!isAdmin()) return;
+        const status = $('#visitsStatus');
+        const list = $('#visitorsList');
+        if (!silent) { status.textContent = 'Загрузка…'; status.className = 'monitor-status'; }
+        try {
+            const res = await fetch(`${API_URL}/admin/visits`, {
+                credentials: 'include',
+                headers: { 'X-Device-Id': getAdminDeviceId() }
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            renderVisits(data.visits || []);
+            status.textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + ' • записей: ' + (data.visits || []).length;
+            status.className = 'monitor-status monitor-status-ok';
+            updateStats(null, data.visits || []);
+        } catch (err) {
+            status.textContent = 'Ошибка: ' + err.message;
+            status.className = 'monitor-status monitor-status-err';
+        }
+    }
+
+    function renderVisits(visits) {
+        const list = $('#visitorsList');
+        list.innerHTML = '';
+        if (!visits.length) {
+            const e = document.createElement('div');
+            e.className = 'monitor-empty';
+            e.textContent = 'Пока нет посещений';
+            list.appendChild(e);
+            return;
+        }
+        visits.forEach(v => {
+            const card = document.createElement('div');
+            card.className = 'visitor-card';
+            const head = document.createElement('div');
+            head.className = 'visitor-head';
+            const time = document.createElement('div');
+            time.className = 'visitor-time';
+            time.textContent = v.created_at ? new Date(v.created_at).toLocaleString('ru-RU') : '—';
+            const badge = document.createElement('span');
+            badge.className = 'visitor-badge' + (v.is_bot ? ' is-bot' : '');
+            badge.textContent = v.is_bot ? 'Бот' : 'Норма';
+            head.append(time, badge);
+            card.appendChild(head);
+
+            const grid = document.createElement('div');
+            grid.className = 'monitor-grid';
+            [
+                ['Пользователь', v.company_name || '— (гость)'],
+                ['Email', v.email || '—'],
+                ['IP', v.ip],
+                ['Страна', v.geo_country],
+                ['Город', v.geo_city],
+                ['Провайдер', v.geo_isp],
+                ['Прокси/VPN', v.geo_proxy ? 'Да' : 'Нет'],
+                ['Браузер', v.user_agent],
+                ['Платформа', v.platform],
+                ['Язык', v.language],
+                ['Экран', v.screen],
+                ['Ядра', v.cores],
+                ['ОЗУ', v.memory]
+            ].forEach(([k, val]) => {
+                const div = document.createElement('div');
+                div.className = 'monitor-card';
+                const l = document.createElement('div');
+                l.className = 'monitor-label'; l.textContent = k;
+                const vv = document.createElement('div');
+                vv.className = 'monitor-value';
+                vv.textContent = (val === undefined || val === null || val === '') ? '—' : String(val);
+                div.append(l, vv); grid.appendChild(div);
+            });
+            card.appendChild(grid);
+            list.appendChild(card);
+        });
+    }
+
+    function updateStats(users, visits) {
+        const statsBox = $('#monitorStats');
+        if (statsBox) statsBox.hidden = false;
+        if (users) $('#statUsers').textContent = users.length;
+        if (visits) {
+            $('#statVisits').textContent = visits.length;
+            $('#statBots').textContent = visits.filter(v => v.is_bot).length;
+        }
+    }
+
+    // Кнопка обновления и автообновление — обновляют и пользователей, и визиты
+    $('#usersRefresh')?.addEventListener('click', () => { loadUsers(); loadVisits(); });
+    $('#usersAuto')?.addEventListener('change', e => {
+        if (e.target.checked) {
+            loadUsers(true); loadVisits(true);
+            adminTimer = setInterval(() => { loadUsers(true); loadVisits(true); }, 10000);
+        } else if (adminTimer) {
+            clearInterval(adminTimer); adminTimer = null;
+        }
+    });
+
+    // ===== Announcement =====
     const ann = $('#announcement');
     function showAnnouncement() {
         if (sessionStorage.getItem('ann_seen_v3')) return;
@@ -380,13 +692,10 @@
     }
     $('#announcementClose').addEventListener('click', () => ann.classList.remove('show'));
 
-    // ===== MOBILE MENU =====
+    // ===== Mobile menu =====
     const hamb = $('#hamburger'), navL = $('#navLinks');
     const closeMenu = () => { navL.classList.remove('open'); hamb.setAttribute('aria-expanded', 'false'); };
-    hamb.addEventListener('click', () => {
-        const open = navL.classList.toggle('open');
-        hamb.setAttribute('aria-expanded', String(open));
-    });
+    hamb.addEventListener('click', () => { const open = navL.classList.toggle('open'); hamb.setAttribute('aria-expanded', String(open)); });
     navL.addEventListener('click', e => { if (e.target.closest('a')) closeMenu(); });
     document.addEventListener('click', e => {
         if (navL.classList.contains('open') && !e.target.closest('#navLinks') && !e.target.closest('#hamburger')) closeMenu();
@@ -396,11 +705,15 @@
             closeMenu();
             if (modal.classList.contains('active')) closeModal();
             if (consentModal.classList.contains('active')) closeConsent();
+            const ud = $('#userDetailsModal');
+            if (ud && ud.classList.contains('active')) {
+                ud.classList.remove('active'); ud.setAttribute('aria-hidden', 'true'); document.body.style.overflow = '';
+            }
         }
     });
     window.addEventListener('scroll', () => { if (navL.classList.contains('open')) closeMenu(); }, { passive: true });
 
-    // ===== SCROLL =====
+    // ===== Scroll =====
     const prog = $('#scrollProgress'), nav = $('#navbar'), btt = $('#backToTop');
     let ticking = false;
     function onScroll() {
@@ -411,22 +724,20 @@
         btt.classList.toggle('visible', y > 400);
         ticking = false;
     }
-    window.addEventListener('scroll', () => {
-        if (!ticking) { requestAnimationFrame(onScroll); ticking = true; }
-    }, { passive: true });
+    window.addEventListener('scroll', () => { if (!ticking) { requestAnimationFrame(onScroll); ticking = true; } }, { passive: true });
     btt.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
-    // ===== LICENSES =====
+    // ===== Licenses =====
     const licBody = $('#licenseBody'), licSearch = $('#licenseSearch'), licCount = $('#licenseCount');
     const allRows = Array.from(licBody.querySelectorAll('tr'));
-    let sort = { idx: null, dir: 1 };
+    let sortState = { idx: null, dir: 1 };
     function filterRows() {
         const q = (licSearch.value || '').trim().toLowerCase();
         let visible = 0;
         allRows.forEach(row => {
-            const match = !q || row.textContent.toLowerCase().includes(q);
-            row.classList.toggle('hidden-row', !match);
-            if (match) visible++;
+            const m = !q || row.textContent.toLowerCase().includes(q);
+            row.classList.toggle('hidden-row', !m);
+            if (m) visible++;
         });
         updateCount(visible);
     }
@@ -434,223 +745,45 @@
         const word = (n % 10 === 1 && n % 100 !== 11) ? 'запись' : ([2,3,4].includes(n % 10) && ![12,13,14].includes(n % 100)) ? 'записи' : 'записей';
         licCount.textContent = n + ' ' + word;
     }
-    function sortRows(idx) {
-        const sorted = allRows.slice().sort((a, b) => {
-            const av = a.children[idx].textContent.trim();
-            const bv = b.children[idx].textContent.trim();
-            return av.localeCompare(bv, 'ru') * sort.dir;
-        });
-        sorted.forEach(r => licBody.appendChild(r));
-        filterRows();
-    }
     licSearch.addEventListener('input', filterRows);
-    $$('.excel-table thead th[data-sort]').forEach((th) => {
+    $$('.excel-table thead th[data-sort]').forEach(th => {
         th.addEventListener('click', () => {
             const idx = Array.from(th.parentElement.children).indexOf(th);
-            if (sort.idx === idx) sort.dir *= -1;
-            else { sort.idx = idx; sort.dir = 1; }
+            if (sortState.idx === idx) sortState.dir *= -1;
+            else { sortState.idx = idx; sortState.dir = 1; }
             $$('.excel-table thead th').forEach(t => {
                 t.classList.remove('sort-asc', 'sort-desc');
                 const ind = t.querySelector('.sort-ind');
                 if (ind) ind.textContent = '↕';
             });
-            th.classList.add(sort.dir === 1 ? 'sort-asc' : 'sort-desc');
+            th.classList.add(sortState.dir === 1 ? 'sort-asc' : 'sort-desc');
             const ind = th.querySelector('.sort-ind');
-            if (ind) ind.textContent = sort.dir === 1 ? '↑' : '↓';
-            sortRows(idx);
+            if (ind) ind.textContent = sortState.dir === 1 ? '↑' : '↓';
+            const sorted = allRows.slice().sort((a, b) => {
+                const av = a.children[idx].textContent.trim();
+                const bv = b.children[idx].textContent.trim();
+                return av.localeCompare(bv, 'ru') * sortState.dir;
+            });
+            sorted.forEach(r => licBody.appendChild(r));
+            filterRows();
         });
     });
     updateCount(allRows.length);
 
-    // ===== CHAT =====
-    const chatW = $('#chatWidget'), chatP = $('#chatPanel'), chatM = $('#chatMessages'), chatF = $('#chatForm'), chatI = $('#chatInput'), chatB = $('#chatBadge');
-    const chatKey = () => 'chat_' + ((authUser && authUser.email) || 'guest');
-    const getMsgs = () => { try { return JSON.parse(localStorage.getItem(chatKey()) || '[]'); } catch { return []; } };
-    const saveMsgs = m => { try { localStorage.setItem(chatKey(), JSON.stringify(m)); } catch {} };
-    function renderChat() {
-        chatM.innerHTML = '';
-        const msgs = getMsgs();
-        if (!msgs.length) {
-            const e = document.createElement('div'); e.className = 'chat-empty';
-            e.textContent = 'Напишите первое сообщение администратору — ответим в течение часа.';
-            chatM.appendChild(e); return;
-        }
-        msgs.forEach(m => {
-            const d = document.createElement('div');
-            d.className = 'chat-msg ' + (m.isAdmin ? 'chat-msg-admin' : 'chat-msg-user');
-            const t = document.createElement('div'); t.textContent = m.body;
-            const tm = document.createElement('div'); tm.className = 'chat-msg-time';
-            tm.textContent = new Date(m.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-            d.append(t, tm); chatM.appendChild(d);
-        });
-        chatM.scrollTop = chatM.scrollHeight;
-    }
-    function initChat() { if (!authToken || isAdmin()) return; chatW.hidden = false; renderChat(); }
-    function updateChatVisibility() {
-        if (isAdmin()) { chatW.hidden = true; chatP.hidden = true; return; }
-        chatW.hidden = !authToken;
-        if (!authToken) chatP.hidden = true; else initChat();
-    }
-    $('#chatToggle').addEventListener('click', () => {
-        chatP.hidden = false; chatB.hidden = true; renderChat();
-        setTimeout(() => chatI.focus(), 80);
-    });
-    $('#chatClose').addEventListener('click', () => { chatP.hidden = true; });
-    chatF.addEventListener('submit', e => {
-        e.preventDefault();
-        const body = chatI.value.trim().slice(0, 500); if (!body) return;
-        const msgs = getMsgs(); msgs.push({ body, isAdmin: false, createdAt: Date.now() }); saveMsgs(msgs);
-        chatI.value = ''; renderChat();
-        if (authToken && authToken.indexOf('demo_') !== 0 && !isAdmin()) {
-            fetch(`${API_URL}/messages`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
-                body: JSON.stringify({ body })
-            }).catch(() => {});
-        }
-        setTimeout(() => {
-            const m2 = getMsgs();
-            m2.push({ body: 'Спасибо! Сообщение принято. Администратор ответит на ваш корпоративный email.', isAdmin: true, createdAt: Date.now() });
-            saveMsgs(m2); renderChat();
-            if (chatP.hidden) chatB.hidden = false;
-        }, 1400);
-    });
-
-    // ===== ADMIN MONITOR =====
-    let visitorsLoaded = false;
-    let visitorsTimer = null;
-
-    function buildVisitorCard(v) {
-        const card = document.createElement('div'); card.className = 'visitor-card';
-        const head = document.createElement('div'); head.className = 'visitor-head';
-        const time = document.createElement('div'); time.className = 'visitor-time';
-        try {
-            const d = new Date(v.time);
-            time.textContent = d.toLocaleDateString('ru-RU') + ', ' + d.toLocaleTimeString('ru-RU');
-        } catch { time.textContent = v.time; }
-        const badge = document.createElement('span');
-        badge.className = 'visitor-badge' + (v.isBot ? ' is-bot' : '');
-        badge.textContent = v.isBot ? 'Бот' : 'Норма';
-        head.append(time, badge);
-        card.appendChild(head);
-
-        const grid = document.createElement('div'); grid.className = 'monitor-grid';
-        const rows = [
-            ['IP-адрес', v.ip],
-            ['Страна', v.geo && v.geo.country],
-            ['Город', v.geo && v.geo.city],
-            ['Провайдер', v.geo && v.geo.isp],
-            ['Прокси/VPN', v.geo ? (v.geo.proxy ? 'Да' : 'Нет') : '—'],
-            ['Внешний IP', v.geo && v.geo.externalIp],
-            ['Браузер', v.device && v.device.userAgent],
-            ['Платформа', v.device && v.device.platform],
-            ['Язык', v.device && v.device.language],
-            ['Экран', v.device && v.device.screen],
-            ['Ядра CPU', v.device && v.device.cores],
-            ['ОЗУ', v.device && v.device.memory],
-            ['Батарея', v.device && v.device.battery],
-            ['Рекомендация', v.recommendation]
-        ];
-        rows.forEach(([k, val]) => {
-            const div = document.createElement('div'); div.className = 'monitor-card';
-            const l = document.createElement('div'); l.className = 'monitor-label'; l.textContent = k;
-            const vv = document.createElement('div'); vv.className = 'monitor-value';
-            vv.textContent = (val === undefined || val === null || val === '') ? '—' : String(val);
-            div.append(l, vv); grid.appendChild(div);
-        });
-        card.appendChild(grid);
-        return card;
-    }
-
-    function renderVisitors(list) {
-        const container = $('#visitorsList');
-        container.innerHTML = '';
-        const statsBox = $('#monitorStats');
-        if (statsBox) statsBox.hidden = !list.length;
-        if (!list.length) {
-            const e = document.createElement('div'); e.className = 'monitor-empty';
-            e.textContent = 'Пока никто не заходил (или никто не дал согласие на телеметрию)';
-            container.appendChild(e);
-            return;
-        }
-        const total = list.length;
-        const uniqueIps = new Set(list.map(v => v.ip).filter(Boolean)).size;
-        const bots = list.filter(v => v.isBot).length;
-        const st = $('#statTotal'), su = $('#statUnique'), sb = $('#statBots');
-        if (st) st.textContent = total;
-        if (su) su.textContent = uniqueIps;
-        if (sb) sb.textContent = bots;
-
-        list.forEach(v => container.appendChild(buildVisitorCard(v)));
-    }
-
-    async function loadVisitors(silent = false) {
-        if (!isAdmin() || !authUser.token) return;
-        const status = $('#visitorsStatus');
-        const list = $('#visitorsList');
-        status.textContent = 'Загрузка…';
-        status.className = 'monitor-status';
-        try {
-            const res = await fetch(`${SERVER_BASE}/api/admin/visitors`, {
-                headers: { 'Authorization': 'Bearer ' + authUser.token }
-            });
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            const data = await res.json();
-            renderVisitors(data.visitors || []);
-            status.textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU') + ' • записей: ' + (data.visitors || []).length;
-            status.className = 'monitor-status monitor-status-ok';
-        } catch (err) {
-            status.textContent = 'Ошибка: ' + err.message;
-            status.className = 'monitor-status monitor-status-err';
-            if (!silent) {
-                list.innerHTML = '';
-                const e = document.createElement('div'); e.className = 'monitor-error';
-                const t = document.createElement('div'); t.className = 'monitor-error-title'; t.textContent = 'Не удалось загрузить список';
-                const x = document.createElement('div'); x.className = 'monitor-error-text'; x.textContent = String(err.message);
-                const h = document.createElement('div'); h.className = 'monitor-error-hint';
-                h.textContent = 'Проверь, что сервер запущен: ';
-                const code = document.createElement('code'); code.textContent = SERVER_BASE;
-                h.appendChild(code);
-                e.append(t, x, h); list.appendChild(e);
-            }
-        }
-    }
-
-    const visitorsRefreshBtn = $('#visitorsRefresh');
-    if (visitorsRefreshBtn) visitorsRefreshBtn.addEventListener('click', () => loadVisitors());
-
-    const visitorsAutoEl = $('#visitorsAuto');
-    if (visitorsAutoEl) {
-        visitorsAutoEl.addEventListener('change', e => {
-            if (e.target.checked) {
-                loadVisitors(true);
-                visitorsTimer = setInterval(() => loadVisitors(true), 10000);
-            } else if (visitorsTimer) {
-                clearInterval(visitorsTimer); visitorsTimer = null;
-            }
-        });
-    }
-
-    // Применяем состояние
-    updateAuthBtn();
-
-    // ===== INIT AFTER PRELOADER =====
+    // ===== Init =====
     function initAfterLoad() {
         showAnnouncement();
         maybeAskConsent();
 
-        const revealEls = $$('.reveal');
-        const statEls = $$('.stat-number');
+        const revealEls = $$('.reveal'), statEls = $$('.stat-number');
         const all = [...revealEls, ...statEls];
-
         if ('IntersectionObserver' in window) {
-            const io = new IntersectionObserver((entries) => {
+            const io = new IntersectionObserver(entries => {
                 entries.forEach(en => {
                     if (!en.isIntersecting) return;
                     const el = en.target;
                     if (el.classList.contains('stat-number')) {
-                        const target = parseFloat(el.dataset.target || '0');
-                        const suf = el.dataset.suffix || '';
+                        const target = parseFloat(el.dataset.target || '0'), suf = el.dataset.suffix || '';
                         const start = performance.now();
                         (function tick(now) {
                             const p = Math.min((now - start) / 1200, 1);
@@ -658,9 +791,7 @@
                             el.textContent = v.toLocaleString('ru-RU') + suf;
                             if (p < 1) requestAnimationFrame(tick);
                         })(start);
-                    } else {
-                        el.classList.add('revealed');
-                    }
+                    } else el.classList.add('revealed');
                     io.unobserve(el);
                 });
             }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
@@ -670,5 +801,8 @@
             statEls.forEach(el => el.textContent = (el.dataset.target || '0') + (el.dataset.suffix || ''));
         }
     }
+
+    // Применяем состояние
+    updateAuthBtn();
 
 })();
