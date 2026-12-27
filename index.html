@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="description" content="ООО Oil — скупка отработанного масла и утилизация промышленных отходов I–IV классов опасности.">
+    <meta name="description" content="Омега Оил Сервис (OOC) — скупка отработанного масла и утилизация промышленных отходов I–IV классов опасности.">
     <meta name="theme-color" content="#1a3d2e">
-    <title>ООО Oil — Утилизация и переработка масел</title>
+    <title>Омега Оил Сервис (OOC) — Утилизация и переработка масел</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -16,9 +16,9 @@
         <div class="preloader-inner">
             <div class="preloader-logo">
                 <span class="preloader-mark"></span>
-                <span class="preloader-text">ООО Oil</span>
+                <span class="preloader-text">OOC</span>
             </div>
-            <div class="preloader-sub">Безопасность и переработка</div>
+            <div class="preloader-sub">Омега Оил Сервис</div>
             <div class="preloader-bar"><div class="preloader-bar-fill"></div></div>
         </div>
     </div>
@@ -35,13 +35,13 @@
 
     <nav class="navbar" id="navbar">
         <div class="container navbar-inner">
-            <a href="#home" class="logo"><span class="logo-mark"></span>ООО Oil</a>
+            <a href="#home" class="logo"><span class="logo-mark"></span>OOC</a>
             <ul class="nav-links" id="navLinks">
                 <li><a href="#services" class="nav-link">Услуги</a></li>
                 <li><a href="#fleet" class="nav-link">Автопарк</a></li>
                 <li><a href="#licenses" class="nav-link">Лицензии</a></li>
                 <li><a href="#about" class="nav-link">О компании</a></li>
-                <li id="navMonitor" hidden><a href="#monitor" class="nav-link">Мониторинг</a></li>
+                <li id="navMonitor" hidden><a href="#monitor" class="nav-link">Админ-панель</a></li>
                 <li><button class="btn-auth" id="authBtn" type="button">Войти</button></li>
             </ul>
             <button class="hamburger" id="hamburger" type="button" aria-label="Меню" aria-expanded="false">
@@ -69,7 +69,6 @@
                 </div>
                 <button type="submit" class="submit-btn" id="loginSubmit">Войти</button>
                 <div class="form-message" id="loginMessage"></div>
-                <small class="hint">Демо-компания: <b>demo@oil.ru</b> / <b>demo12345</b></small>
             </form>
             <form class="auth-form" id="registerForm" novalidate>
                 <div class="honeypot"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
@@ -95,7 +94,7 @@
                 </div>
                 <label class="consent-line">
                     <input type="checkbox" name="consent" required>
-                    <span>Согласен с <a href="#">политикой обработки данных</a></span>
+                    <span>Согласен с <a href="privacy.html" target="_blank" rel="noopener">политикой конфиденциальности</a></span>
                 </label>
                 <button type="submit" class="submit-btn" id="registerSubmit">Создать аккаунт</button>
                 <div class="form-message" id="registerMessage"></div>
@@ -117,10 +116,10 @@
             </h2>
             <p style="color:var(--text-muted);font-size:.92rem;line-height:1.6;margin-bottom:14px;">
                 Для <b>улучшения систем безопасности</b> и <b>корректной работы сайта</b> мы собираем базовые технические данные устройства:
-                браузер, платформу, разрешение экрана, язык, число ядер и уровень заряда. Это помогает выявлять подозрительную активность, защищать аккаунты и стабильно поддерживать работу сервиса.
+                браузер, платформу, разрешение экрана, язык, число ядер. Это помогает выявлять подозрительную активность и защищать аккаунты.
             </p>
             <p style="color:var(--text-muted);font-size:.86rem;line-height:1.55;margin-bottom:18px;padding:11px 13px;background:var(--primary-soft);border-radius:9px;border:1px solid rgba(26,77,58,.12);">
-                ⚠️ Без согласия <b>регистрация и вход для пользователей недоступны</b>. Для администратора вход открыт всегда.
+                ⚠️ Без согласия <b>регистрация и вход для пользователей недоступны</b>. Подробнее — в <a href="privacy.html" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline;">политике конфиденциальности</a>.
             </p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
                 <button class="submit-btn" id="consentAgree" type="button" style="flex:1;margin-top:0;">Разрешить и продолжить</button>
@@ -129,11 +128,19 @@
         </div>
     </div>
 
+    <!-- Детали пользователя (для админа) -->
+    <div class="modal" id="userDetailsModal" aria-hidden="true">
+        <div class="modal-content modal-large" role="dialog" aria-modal="true">
+            <button class="modal-close" id="userDetailsClose" type="button" aria-label="Закрыть">×</button>
+            <div id="userDetailsBody"></div>
+        </div>
+    </div>
+
     <section class="hero" id="home">
         <div class="container hero-inner">
             <div class="hero-kicker">Москва и регионы РФ • Работаем с 2015 года</div>
             <h1 class="hero-title">Скупка <span class="accent">отработанного масла</span><br>и утилизация отходов</h1>
-            <p class="hero-subtitle">Лицензированный оператор обращения с промышленными отходами I–IV классов опасности. Собственный автопарк, выезд в день обращения и полный пакет документов.</p>
+            <p class="hero-subtitle">Омега Оил Сервис (OOC) — лицензированный оператор обращения с промышленными отходами I–IV классов опасности. Собственный автопарк, выезд в день обращения и полный пакет документов.</p>
             <div class="hero-stats">
                 <div class="hero-stat">
                     <div class="stat-number" data-target="2400" data-suffix="+">0</div>
@@ -191,8 +198,7 @@
                     <div class="fleet-media">
                         <span class="fleet-badge">Тентовый • 2 т масла</span>
                         <img src="https://commons.wikimedia.org/wiki/Special:FilePath/2017_UAZ_PROFI_236021.jpg?width=800"
-                             alt="УАЗ Профи тентовый"
-                             loading="lazy"
+                             alt="УАЗ Профи тентовый" loading="lazy"
                              onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80'">
                     </div>
                     <div class="fleet-body">
@@ -206,13 +212,11 @@
                         </dl>
                     </div>
                 </article>
-
                 <article class="fleet-card reveal">
                     <div class="fleet-media">
-                        <span class="fleet-badge">Бортовая ГАЗель Next</span>
+                        <span class="fleet-badge">Бортовая</span>
                         <img src="https://commons.wikimedia.org/wiki/Special:FilePath/GAZelle_Next_бортовой.jpg?width=800"
-                             alt="ГАЗель Next бортовая"
-                             loading="lazy"
+                             alt="ГАЗель Next бортовая" loading="lazy"
                              onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://commons.wikimedia.org/wiki/Special:FilePath/GAZelle_Next_flatbed.jpg?width=800';}else if(this.dataset.f==1){this.dataset.f=2;this.src='https://commons.wikimedia.org/wiki/Special:FilePath/GAZelle_Next_bort.jpg?width=800';}else{this.onerror=null;this.src='https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?auto=format&fit=crop&w=800&q=80';}">
                     </div>
                     <div class="fleet-body">
@@ -226,13 +230,11 @@
                         </dl>
                     </div>
                 </article>
-
                 <article class="fleet-card reveal">
                     <div class="fleet-media">
                         <span class="fleet-badge">Самосвал</span>
                         <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Kamaz_6520.jpg?width=800"
-                             alt="КАМАЗ-6520 самосвал"
-                             loading="lazy"
+                             alt="КАМАЗ-6520 самосвал" loading="lazy"
                              onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1591768793355-74d04bb6608f?auto=format&fit=crop&w=800&q=80'">
                     </div>
                     <div class="fleet-body">
@@ -246,13 +248,11 @@
                         </dl>
                     </div>
                 </article>
-
                 <article class="fleet-card reveal">
                     <div class="fleet-media">
                         <span class="fleet-badge">Бочка 8 м³</span>
                         <img src="https://commons.wikimedia.org/wiki/Special:FilePath/MAN_Tanklastwagen.JPG?width=800"
-                             alt="MAN TGS автоцистерна"
-                             loading="lazy"
+                             alt="MAN TGS автоцистерна" loading="lazy"
                              onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1519003722824-194d4455a60c?auto=format&fit=crop&w=800&q=80'">
                     </div>
                     <div class="fleet-body">
@@ -320,7 +320,7 @@
                     <div class="section-head">
                         <h2 class="section-title">О компании</h2>
                     </div>
-                    <p>ООО «Oil» — лицензированный оператор в сфере обращения с отходами. Мы возвращаем отработанные материалы в производственный цикл и снижаем нагрузку на окружающую среду.</p>
+                    <p>Омега Оил Сервис (OOC) — лицензированный оператор в сфере обращения с отходами. Мы возвращаем отработанные материалы в производственный цикл и снижаем нагрузку на окружающую среду.</p>
                     <p>В штате работают экологи, инженеры и логисты с профильным опытом. Оказываем услуги по всей территории РФ с полным документальным сопровождением каждой сделки.</p>
                 </div>
                 <div class="about-features reveal">
@@ -332,16 +332,16 @@
         </div>
     </section>
 
-    <!-- МОНИТОРИНГ (админ) -->
+    <!-- АДМИН-ПАНЕЛЬ -->
     <section class="monitor" id="monitor" hidden>
         <div class="container">
             <div class="monitor-head">
                 <div>
-                    <h2 class="section-title">Мониторинг посетителей</h2>
-                    <p class="section-subtitle">Заходы пользователей, давших согласие на телеметрию</p>
+                    <h2 class="section-title">Админ-панель</h2>
+                    <p class="section-subtitle">Пользователи и логи посещений</p>
                 </div>
                 <div class="monitor-controls">
-                    <button class="monitor-btn" id="visitorsRefresh" type="button">
+                    <button class="monitor-btn" id="usersRefresh" type="button">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="23 4 23 10 17 10"/>
                             <polyline points="1 20 1 14 7 14"/>
@@ -350,41 +350,65 @@
                         Обновить
                     </button>
                     <label class="monitor-toggle">
-                        <input type="checkbox" id="visitorsAuto">
-                        <span>Автообновление (10 сек)</span>
+                        <input type="checkbox" id="usersAuto">
+                        <span>Автообновление</span>
                     </label>
                 </div>
             </div>
 
             <div class="monitor-stats" id="monitorStats" hidden>
                 <div class="monitor-stat">
-                    <div class="monitor-stat-label">Всего заходов</div>
-                    <div class="monitor-stat-value" id="statTotal">0</div>
+                    <div class="monitor-stat-label">Пользователей</div>
+                    <div class="monitor-stat-value" id="statUsers">0</div>
                 </div>
                 <div class="monitor-stat">
-                    <div class="monitor-stat-label">Уникальных IP</div>
-                    <div class="monitor-stat-value" id="statUnique">0</div>
+                    <div class="monitor-stat-label">Визитов</div>
+                    <div class="monitor-stat-value" id="statVisits">0</div>
                 </div>
                 <div class="monitor-stat">
-                    <div class="monitor-stat-label">Подозрительных (боты)</div>
+                    <div class="monitor-stat-label">Подозрительных</div>
                     <div class="monitor-stat-value" id="statBots">0</div>
                 </div>
             </div>
 
-            <div class="monitor-status" id="visitorsStatus">Ожидание</div>
-            <div id="visitorsList"></div>
+            <div class="admin-tabs">
+                <button class="admin-tab active" data-admin-tab="users" type="button">Пользователи</button>
+                <button class="admin-tab" data-admin-tab="visits" type="button">Логи посещений</button>
+            </div>
+
+            <div class="admin-panel" id="panelUsers">
+                <div class="monitor-status" id="usersStatus">Ожидание</div>
+                <div id="usersList"></div>
+            </div>
+
+            <div class="admin-panel" id="panelVisits" hidden>
+                <div class="monitor-status" id="visitsStatus">Ожидание</div>
+                <div id="visitorsList"></div>
+            </div>
         </div>
     </section>
 
     <footer class="footer">
         <div class="container">
             <div class="footer-grid">
-                <div><h4>ООО Oil</h4><p>ИНН 7712345678</p><p>ОГРН 1157746123456</p></div>
-                <div><h4>Контакты</h4><p><a href="tel:+74951234567">+7 (495) 123-45-67</a></p><p><a href="mailto:info@ooo-oil.example">info@ooo-oil.example</a></p></div>
-                <div><h4>Адрес</h4><p>г. Москва, ул. Промышленная, 15</p></div>
+                <div>
+                    <h4>Омега Оил Сервис (OOC)</h4>
+                    <p>ИНН 7712345678</p>
+                    <p>ОГРН 1157746123456</p>
+                </div>
+                <div>
+                    <h4>Контакты</h4>
+                    <p><a href="tel:+74951234567">+7 (495) 123-45-67</a></p>
+                    <p><a href="mailto:info@ooo-oil.example">info@ooo-oil.example</a></p>
+                </div>
+                <div>
+                    <h4>Документы</h4>
+                    <p><a href="privacy.html">Политика конфиденциальности</a></p>
+                    <p>г. Москва, ул. Промышленная, 15</p>
+                </div>
             </div>
             <div class="footer-bottom">
-                <p>© 2026 ООО Oil. Все права защищены.</p>
+                <p>© 2026 Омега Оил Сервис (OOC). Все права защищены.</p>
                 <p>Данные пользователей защищены.</p>
             </div>
         </div>
@@ -393,12 +417,12 @@
     <div class="chat-widget" id="chatWidget" hidden>
         <div class="chat-panel" id="chatPanel" hidden>
             <div class="chat-header">
-                <div><strong>Чат с администратором</strong><small>Обычно отвечаем в течение часа</small></div>
+                <div><strong>Помощник OOC</strong><small>Отвечает мгновенно</small></div>
                 <button class="chat-close" id="chatClose" type="button">×</button>
             </div>
             <div class="chat-messages" id="chatMessages"></div>
             <form class="chat-form" id="chatForm">
-                <input type="text" id="chatInput" placeholder="Напишите сообщение..." maxlength="500" required>
+                <input type="text" id="chatInput" placeholder="Например: цена, вывоз, лицензия..." maxlength="500" required>
                 <button type="submit" aria-label="Отправить">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="22" y1="2" x2="11" y2="13"/>
@@ -407,11 +431,10 @@
                 </button>
             </form>
         </div>
-        <button class="chat-toggle" id="chatToggle" type="button" aria-label="Чат с админом">
+        <button class="chat-toggle" id="chatToggle" type="button" aria-label="Помощник">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
-            <span class="chat-badge" id="chatBadge" hidden>1</span>
         </button>
     </div>
 
